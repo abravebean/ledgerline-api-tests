@@ -27,6 +27,7 @@ GitHub Actions starts a fresh Ledgerline server for every run: pull requests get
 | **Negative amounts** | `-20` as a JSON number, `-0.01`, `−5.00` (Unicode minus), `(5.00)`, `+5.00`; negative or fractional opening balances | `NegativeAmountTest` |
 | **Lockout and rate limiting** | A success resets the failure count; 30 parallel guesses still get only 2 tries; one locked username doesn't lock another | `LockoutAndRateLimitTest` |
 | **Oversized, malformed and odd input** | 20 kB body is 413; malformed JSON, `null`, `[]` and `text/plain` are 400 with no money moved; fullwidth, Arabic-Indic and zero-width digits refused; emoji, bidi controls and NUL in a memo stored exactly; look-alike usernames don't sign in | `InputAbuseTest` |
+| **Time-based rules** | Lockout opens after exactly 15 minutes, sessions end after 15 idle minutes, the daily limit resets the next day: tested without waiting, by moving one customer's clock on the server | `TimeBasedRulesTest` |
 | **Response time** | Median of 5 calls to sign-in, accounts, history and transfer within a budget (1000 ms by default) | `ResponseTimeTest` |
 
 Three tests describe behaviour Ledgerline doesn't have yet (HTML stack traces on parser errors, a memo cut in the middle of an emoji, no per-client rate limit on sign-in). They're `@Disabled` with the reason, so they show as skipped in every report; [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md#known-defects) lists the fix each needs in Ledgerline.

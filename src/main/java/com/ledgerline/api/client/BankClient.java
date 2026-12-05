@@ -94,6 +94,17 @@ public class BankClient {
         return this;
     }
 
+    /**
+     * Moves one customer's clock forward on the server (test hook), so lockout expiry, session
+     * timeouts and the daily-limit reset can be tested without waiting. Only that customer's
+     * time changes. Needs a Ledgerline with POST /test/customers/{username}/clock.
+     */
+    public Response advanceClock(String username, long minutes) {
+        return request()
+                .body(Map.of("minutes", minutes))
+                .post("/test/customers/{username}/clock", username);
+    }
+
     // ------------------------------------------------------------------ API calls
 
     public Response login(String username, String password) {
