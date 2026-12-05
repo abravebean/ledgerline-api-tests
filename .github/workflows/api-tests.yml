@@ -60,3 +60,34 @@ jobs:
             target/surefire-reports/
             ledgerline.log
           retention-days: 30
+
+  # Mutation testing of the client and helpers in src/main. Runs only the *UnitTest classes,
+  # which need no server, so it's quick; it's kept off PRs to keep their feedback fast.
+  mutation:
+    name: Mutation testing (PIT)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Run PIT
+        run: mvn -B -ntp test-compile org.pitest:pitest-maven:mutationCoverage
+
+      - name: Mutation score
+        if: always()
+        run: python3 .github/scripts/mutation_score.py target/pit-reports/mutations.xml 2>&1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload PIT report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: mutation-report
+          path: target/pit-reports/
+          retention-days: 30

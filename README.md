@@ -22,12 +22,14 @@ Every push, pull request and nightly run in GitHub Actions starts a fresh Ledger
 ## How it's built
 
 ```
-src/test/java/com/ledgerline/api/
+src/main/java/com/ledgerline/api/       the test framework (mutation-tested, see below)
 ├── client/BankClient.java        REST Assured client: one instance = one signed-in customer
-├── config/Config.java            Base URL from LEDGERLINE_BASE_URL, -Dledgerline.baseUrl, or localhost
+├── config/Config.java            Base URL and response-time budget from env vars, -D properties or defaults
 ├── model/                        Account, TestCustomer (Java records, mapped by Jackson)
-├── support/                      Money (cents <-> "$1,250.00", no floating point), LedgerlineAvailable
-├── tests/                        JUnit 5 test classes
+└── support/                      Money (cents <-> "$1,250.00", no floating point), LedgerlineAvailable
+src/test/java/com/ledgerline/api/
+├── tests/                        JUnit 5 API test classes (need a running Ledgerline)
+├── client/, config/, model/, support/   *UnitTest classes for the framework, no server needed
 ├── steps/                        Cucumber step definitions, parameter types, hooks
 └── runner/RunCucumberTest.java   Runs the .feature files on the JUnit Platform
 src/test/resources/
@@ -43,6 +45,16 @@ Design choices worth knowing:
 - **Cucumber steps share state through PicoContainer** (`ScenarioContext`), a new instance per scenario. Custom `{money}` and `{account}` parameter types keep the Gherkin readable: `When I transfer $250.00 from checking to savings`.
 - **Fail fast with a clear message.** Before any test runs, `LedgerlineAvailable` checks the server is up with its test hooks on, and explains how to start it if not.
 
+## Mutation testing
+
+The client and helpers are code too, and a bug there (say, `Money.toCents` off by a factor of ten, or a client that silently drops its session) would make real tests pass for the wrong reason. [PIT](https://pitest.org) checks that the framework's own unit tests would catch such bugs: it makes small changes (mutants) to the classes in `src/main` and reruns the `*UnitTest` classes against each one. A mutant the tests don't notice "survives".
+
+- Scope: `client`, `config`, `model` and `support.Money`. The unit tests use a small in-process stub server (`StubLedgerline`, JDK `HttpServer`) instead of Ledgerline, so the run takes about a minute.
+- CI runs it on every push to `main` and nightly. The score and any surviving mutants are in that run's job summary, and the HTML report is uploaded as the `mutation-report` artifact.
+- Locally: `mvn test-compile org.pitest:pitest-maven:mutationCoverage`, then open `target/pit-reports/index.html`.
+
+There's no minimum score enforced yet. Once a few nightly runs have shown a stable number, set `<mutationThreshold>` in `pom.xml` a little below it so a drop fails the build.
+
 ## Run it locally
 
 You need Java 17+, Maven, and Node.js 20+ (for Ledgerline).
@@ -57,6 +69,7 @@ mvn verify
 # Only some of it
 mvn test -Dtest=AuthorizationTest
 mvn test -Dgroups=security            # JUnit tags: unit, rules, security, integrity, contract
+mvn test -Dgroups=unit                # just the framework's unit tests, no server needed
 mvn test -Dtest=RunCucumberTest       # just the Cucumber scenarios
 
 # Against another host

@@ -1,6 +1,9 @@
 package com.ledgerline.api.support;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 /** Converts between display amounts ("$1,250.00") and integer cents, without floating point. */
 public final class Money {
@@ -8,7 +11,10 @@ public final class Money {
     private Money() {
     }
 
-    /** "$1,250.00" or "1250" -> 125000 */
+    /**
+     * "$1,250.00" or "1250" -> 125000. A leading "-" is kept ("-$5.00" -> -500).
+     * Throws ArithmeticException for fractions of a cent ("1.234") and NumberFormatException for non-numbers.
+     */
     public static long toCents(String amount) {
         String plain = amount.replace("$", "").replace(",", "").trim();
         return new BigDecimal(plain).movePointRight(2).longValueExact();
@@ -19,10 +25,13 @@ public final class Money {
         return BigDecimal.valueOf(cents).movePointLeft(2).setScale(2).toPlainString();
     }
 
-    /** 125000 -> "$1,250.00" */
+    /**
+     * 125000 -> "$1,250.00", -500 -> "-$5.00": the format Ledgerline displays.
+     * Always US-style separators, whatever the JVM's default locale.
+     */
     public static String format(long cents) {
+        DecimalFormat dollars = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.US));
         String sign = cents < 0 ? "-" : "";
-        long abs = Math.abs(cents);
-        return String.format("%s$%,d.%02d", sign, abs / 100, abs % 100);
+        return sign + "$" + dollars.format(BigDecimal.valueOf(cents).movePointLeft(2).abs());
     }
 }
