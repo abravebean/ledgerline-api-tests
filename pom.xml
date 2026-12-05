@@ -19,8 +19,8 @@
     <junit.version>5.11.3</junit.version>
     <assertj.version>3.26.3</assertj.version>
     <jackson.version>2.18.1</jackson.version>
-    <pitest.version>1.17.1</pitest.version>
-    <pitest-junit5.version>1.2.1</pitest-junit5.version>
+    <pitest.version>1.30.2</pitest.version>
+    <pitest-junit5.version>1.2.3</pitest-junit5.version>
 
     <!-- Where Ledgerline is running. Override with -Dledgerline.baseUrl=... or LEDGERLINE_BASE_URL. -->
     <ledgerline.baseUrl>http://localhost:3000</ledgerline.baseUrl>
