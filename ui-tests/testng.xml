@@ -4,7 +4,7 @@
   each thread gets its own WebDriver (ThreadLocal) and each test its own customer,
   so nothing is shared. Run one group with: mvn verify -Dgroups=smoke
 -->
-<suite name="Ledgerline UI" parallel="methods" thread-count="4" verbose="1">
+<suite name="Ledgerline UI" parallel="methods" thread-count="4" data-provider-thread-count="2" verbose="1">
   <listeners>
     <listener class-name="com.ledgerline.ui.support.ScreenshotOnFailure"/>
   </listeners>
