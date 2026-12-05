@@ -15,7 +15,7 @@
     <selenium.version>4.27.0</selenium.version>
     <testng.version>7.10.2</testng.version>
     <jackson.version>2.18.1</jackson.version>
-    <assertj.version>3.26.3</assertj.version>
+    <assertj.version>3.27.7</assertj.version>
     <!-- Override on the command line: -Dledgerline.baseUrl=... -Dbrowser=firefox -Dheadless=false -Dsuite=testng-smoke -->
     <suite>testng</suite>
     <ledgerline.baseUrl>http://localhost:3000</ledgerline.baseUrl>
