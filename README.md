@@ -1,6 +1,11 @@
 # Ledgerline API Tests (Java · REST Assured · Cucumber)
 
-[![API tests](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml/badge.svg)](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml)
+[![API tests](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml/badge.svg?branch=main)](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml?query=branch%3Amain)
+[![Canary: Ledgerline main](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/canary.yml/badge.svg)](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/canary.yml)
+[![Mutation score](https://img.shields.io/endpoint?url=https%3A%2F%2Fabravebean.github.io%2Fledgerline-api-tests%2Fbadges%2Fmutation.json)](https://abravebean.github.io/ledgerline-api-tests/mutation/)
+[![Test report](https://img.shields.io/badge/report-latest-blue)](https://abravebean.github.io/ledgerline-api-tests/)
+
+**Latest test report:** <https://abravebean.github.io/ledgerline-api-tests/> (results by class, the Cucumber report, and the mutation report; updated on every push to `main` and nightly).
 
 API test automation in **Java 17** for **Ledgerline**, the fictional demo bank in my [Bank Automation Test Bench](https://github.com/abravebean/Bank-automation-test-bench) portfolio project. It covers the same banking risks as the TypeScript suite over there, written in the stack most bank QA teams use: **Maven, JUnit 5, REST Assured, Cucumber (BDD) and AssertJ**.
 
@@ -50,7 +55,7 @@ Design choices worth knowing:
 The client and helpers are code too, and a bug there (say, `Money.toCents` off by a factor of ten, or a client that silently drops its session) would make real tests pass for the wrong reason. [PIT](https://pitest.org) checks that the framework's own unit tests would catch such bugs: it makes small changes (mutants) to the classes in `src/main` and reruns the `*UnitTest` classes against each one. A mutant the tests don't notice "survives".
 
 - Scope: `client`, `config`, `model` and `support.Money`. The unit tests use a small in-process stub server (`StubLedgerline`, JDK `HttpServer`) instead of Ledgerline, so the run takes about a minute.
-- CI runs it on every push to `main` and nightly. The score and any surviving mutants are in that run's job summary, and the HTML report is uploaded as the `mutation-report` artifact.
+- CI runs it on every push to `main` and nightly. The current score is the badge at the top of this page; each run's job summary lists the score per class and any surviving mutants, and the full report is [published with the test report](https://abravebean.github.io/ledgerline-api-tests/mutation/).
 - Locally: `mvn test-compile org.pitest:pitest-maven:mutationCoverage`, then open `target/pit-reports/index.html`.
 
 There's no minimum score enforced yet. Once a few nightly runs have shown a stable number, set `<mutationThreshold>` in `pom.xml` a little below it so a drop fails the build.
@@ -80,7 +85,7 @@ Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucum
 
 ## CI
 
-`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the Cucumber HTML report is uploaded as an artifact.
+`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
 
 ### Which Ledgerline version is tested
 

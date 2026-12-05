@@ -25,6 +25,7 @@ jobs:
 
       # The system under test, at the commit pinned in .github/ledgerline.ref.
       - name: Start Ledgerline
+        id: ledgerline
         uses: ./.github/actions/start-ledgerline
         with:
           ref: ${{ inputs.ledgerline_ref }}
@@ -61,6 +62,24 @@ jobs:
             ledgerline.log
           retention-days: 30
 
+      # The published report (GitHub Pages): a landing page with the results, plus the Cucumber report.
+      - name: Build report site
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          LEDGERLINE_SHA: ${{ steps.ledgerline.outputs.sha }}
+        run: |
+          python3 .github/scripts/site_index.py target/surefire-reports site
+          mkdir -p site/cucumber
+          cp target/cucumber-report.html site/cucumber/index.html 2>/dev/null || echo "<p>No Cucumber report in this run.</p>" > site/cucumber/index.html
+
+      - name: Upload report site
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: site-tests
+          path: site/
+          retention-days: 7
+
   # Mutation testing of the client and helpers in src/main. Runs only the *UnitTest classes,
   # which need no server, so it's quick; it's kept off PRs to keep their feedback fast.
   mutation:
@@ -91,3 +110,48 @@ jobs:
           name: mutation-report
           path: target/pit-reports/
           retention-days: 30
+
+      - name: Build mutation part of the report site
+        if: always()
+        run: |
+          mkdir -p site/mutation site/badges
+          cp -r target/pit-reports/. site/mutation/ 2>/dev/null || echo "<p>The mutation run did not finish.</p>" > site/mutation/index.html
+          python3 .github/scripts/mutation_score.py target/pit-reports/mutations.xml site/badges/mutation.json > /dev/null 2>&1 || true
+
+      - name: Upload report site
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: site-mutation
+          path: site/
+          retention-days: 7
+
+  # Publishes the report to GitHub Pages: https://abravebean.github.io/ledgerline-api-tests/
+  # Only from main (pushes and the nightly run), and even when tests failed: a red report is
+  # exactly the one worth reading. One-time setup: Settings > Pages > Source: GitHub Actions.
+  pages:
+    name: Publish report
+    needs: [api-tests, mutation]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
