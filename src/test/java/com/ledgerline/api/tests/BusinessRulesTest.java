@@ -13,11 +13,13 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("regression")
 @Tag("rules")
 @DisplayName("Business rules")
 class BusinessRulesTest extends ApiTest {
 
     @Test
+    @Tag("smoke")
     @DisplayName("Daily limit: $2,500.00 in total is allowed, the next cent is refused with the amount left")
     void dailyTransferLimit() {
         TestCustomer customer = BankClient.createTestCustomer(0, 1_000_000);

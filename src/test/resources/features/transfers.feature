@@ -1,4 +1,4 @@
-@api @transfers
+@api @transfers @regression
 Feature: Moving money between my own accounts
   As a Ledgerline customer
   I want to move money between my checking and savings accounts
@@ -7,6 +7,7 @@ Feature: Moving money between my own accounts
   Background:
     Given I am a customer with $1,000.00 in checking and $5,000.00 in savings
 
+  @smoke
   Scenario: A transfer moves money and records it on both accounts
     When I transfer $250.00 from checking to savings
     Then the transfer is accepted

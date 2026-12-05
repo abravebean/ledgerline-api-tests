@@ -24,6 +24,8 @@
 
     <!-- Where Ledgerline is running. Override with -Dledgerline.baseUrl=... or LEDGERLINE_BASE_URL. -->
     <ledgerline.baseUrl>http://localhost:3000</ledgerline.baseUrl>
+    <!-- Response-time budget per API call, in ms. Override with -Dledgerline.responseBudgetMs=... or LEDGERLINE_RESPONSE_BUDGET_MS. -->
+    <ledgerline.responseBudgetMs>1000</ledgerline.responseBudgetMs>
   </properties>
 
   <dependencyManagement>
@@ -114,8 +116,13 @@
         <configuration>
           <systemPropertyVariables>
             <ledgerline.baseUrl>${ledgerline.baseUrl}</ledgerline.baseUrl>
+            <ledgerline.responseBudgetMs>${ledgerline.responseBudgetMs}</ledgerline.responseBudgetMs>
           </systemPropertyVariables>
-          <!-- Run with a tag filter, e.g. -Dgroups=security (JUnit) or -Dcucumber.filter.tags=@smoke -->
+          <!--
+            Tags: smoke (fast pre-merge subset), regression (everything that needs Ledgerline), unit (no server).
+            PRs run: mvn verify -Dgroups='smoke|unit' -Dcucumber.filter.tags=@smoke
+            Never retried automatically (rerunFailingTestsCount stays 0): see docs/FLAKY_TESTS.md.
+          -->
           <trimStackTrace>false</trimStackTrace>
         </configuration>
       </plugin>

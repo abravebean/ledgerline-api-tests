@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Equivalence partitioning and boundary value analysis on the transfer amount.
  * Every case starts from a fresh customer with $1,000.00 in checking.
  */
+@Tag("regression")
 @Tag("rules")
 @DisplayName("Transfer amount: partitions and boundaries")
 class TransferAmountBoundaryTest extends ApiTest {

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled] # 'labeled': adding the full-regression label reruns the job
   schedule:
     - cron: '17 6 * * *' # nightly against the pinned Ledgerline: catches drift in this repo, the runner or dependencies
   workflow_dispatch:
@@ -15,9 +16,17 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's run still in progress; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Pull requests run the smoke subset (plus the server-free unit tests) for fast feedback;
+  # main, the nightly run and manual runs run everything. Add the 'full-regression' label
+  # to a PR to run everything there too.
   api-tests:
-    name: REST Assured + Cucumber vs Ledgerline (pinned)
+    name: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-regression')) && 'Smoke' || 'Full regression' }} vs Ledgerline (pinned)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,7 +48,13 @@ jobs:
       - name: Run tests
         env:
           LEDGERLINE_BASE_URL: http://localhost:3000
-        run: mvn -B -ntp verify 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
+          SMOKE_ONLY: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-regression') }}
+        run: |
+          if [ "$SMOKE_ONLY" = true ]; then
+            echo "Pull request: smoke and unit tests only (label the PR full-regression to run everything)."
+            set -- '-Dgroups=smoke|unit' '-Dcucumber.filter.tags=@smoke'
+          fi
+          mvn -B -ntp verify "$@" 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
 
       # Turns compile errors and failed tests into annotations on the run and the PR.
       - name: Annotate failures

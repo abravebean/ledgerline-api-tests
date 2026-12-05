@@ -23,6 +23,13 @@ Every push, pull request and nightly run in GitHub Actions starts a fresh Ledger
 | **Sign-in security (OWASP A07)** | Lockout after 3 failures, same response for real and fake usernames, `HttpOnly` + `SameSite=Strict` cookie, sign-out kills the session server-side | `SignInSecurityTest`, `security.feature` |
 | **Double spending (CWE-362)** | `Idempotency-Key` replay moves money once; 20 simultaneous $100 transfers from $1,000: exactly 10 succeed and the balance never goes negative | `IdempotencyAndConcurrencyTest` |
 | **API contracts** | Responses validated against JSON Schemas (masked account numbers, integer cents, money format) | `ContractTest`, `src/test/resources/schemas/` |
+| **Mass assignment (OWASP API3)** | Extra fields (`amountCents`, `owner`, `id`, `reference`, `role`, a chosen username) are ignored; a duplicated JSON key can't swap in someone else's account | `MassAssignmentTest` |
+| **Negative amounts** | `-20` as a JSON number, `-0.01`, `−5.00` (Unicode minus), `(5.00)`, `+5.00`; negative or fractional opening balances | `NegativeAmountTest` |
+| **Lockout and rate limiting** | A success resets the failure count; 30 parallel guesses still get only 2 tries; one locked username doesn't lock another | `LockoutAndRateLimitTest` |
+| **Oversized, malformed and odd input** | 20 kB body is 413; malformed JSON, `null`, `[]` and `text/plain` are 400 with no money moved; fullwidth, Arabic-Indic and zero-width digits refused; emoji, bidi controls and NUL in a memo stored exactly; look-alike usernames don't sign in | `InputAbuseTest` |
+| **Response time** | Median of 5 calls to sign-in, accounts, history and transfer within a budget (1000 ms by default) | `ResponseTimeTest` |
+
+Three tests describe behaviour Ledgerline doesn't have yet (HTML stack traces on parser errors, a memo cut in the middle of an emoji, no per-client rate limit on sign-in). They're `@Disabled` with the reason, so they show as skipped in every report; [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md#known-defects) lists the fix each needs in Ledgerline.
 
 ## How it's built
 
@@ -48,6 +55,7 @@ Design choices worth knowing:
 - **The client holds the session token itself** instead of a shared cookie store. Two `BankClient`s are two independent customers, and one client is safe to use from 20 threads at once in the concurrency test.
 - **Money is integer cents.** Amounts are compared as `long`, and the `Money` helper uses `BigDecimal`, never `double`.
 - **Cucumber steps share state through PicoContainer** (`ScenarioContext`), a new instance per scenario. Custom `{money}` and `{account}` parameter types keep the Gherkin readable: `When I transfer $250.00 from checking to savings`.
+- **Smoke and regression tags.** Every test that needs Ledgerline is tagged `regression` (JUnit `@Tag`, Gherkin `@regression`); a handful, one per risk area, are also `smoke`. Pull requests run `smoke` plus the server-free `unit` tests; `main`, the nightly run and PRs labelled `full-regression` run everything.
 - **Fail fast with a clear message.** Before any test runs, `LedgerlineAvailable` checks the server is up with its test hooks on, and explains how to start it if not.
 
 ## Mutation testing
@@ -73,7 +81,8 @@ mvn verify
 
 # Only some of it
 mvn test -Dtest=AuthorizationTest
-mvn test -Dgroups=security            # JUnit tags: unit, rules, security, integrity, contract
+mvn verify -Dgroups='smoke|unit' -Dcucumber.filter.tags=@smoke   # the fast subset pull requests run
+mvn test -Dgroups=security            # by area: rules, security, integrity, contract, abuse, input-validation, performance
 mvn test -Dgroups=unit                # just the framework's unit tests, no server needed
 mvn test -Dtest=RunCucumberTest       # just the Cucumber scenarios
 

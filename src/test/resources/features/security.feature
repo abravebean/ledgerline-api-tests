@@ -1,8 +1,9 @@
-@api @security
+@api @security @regression
 Feature: Keeping customers' money private
   Customers must only ever see and move their own money,
   and the sign-in must resist guessing.
 
+  @smoke
   Scenario: I can't see another customer's account
     Given another customer "Alice" has $1,000.00 in checking
     And I am a customer with $10.00 in checking and $0.00 in savings

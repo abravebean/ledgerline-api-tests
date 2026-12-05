@@ -18,11 +18,13 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("regression")
 @Tag("integrity")
 @DisplayName("Double submits and race conditions (CWE-362)")
 class IdempotencyAndConcurrencyTest extends ApiTest {
 
     @Test
+    @Tag("smoke")
     @DisplayName("The same Idempotency-Key moves money once and replays the first response")
     void idempotentReplay() {
         TestCustomer customer = BankClient.createTestCustomer(100_000, 0);
