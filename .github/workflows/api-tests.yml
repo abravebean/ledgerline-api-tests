@@ -27,7 +27,8 @@ jobs:
   # 'full-regression' label to a PR to run everything there too.
   # Failed tests are never retried automatically: see docs/FLAKY_TESTS.md.
   api-tests:
-    name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'full-regression')) && 'Smoke' || 'Full regression' }} vs Ledgerline (pinned)
+    # A fixed name, so it can be a required status check whichever test set runs.
+    name: API tests vs Ledgerline (pinned)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -54,6 +55,7 @@ jobs:
         run: |
           if [ "$SMOKE_ONLY" = true ]; then
             echo "Pull request: smoke and unit tests only (label the PR full-regression to run everything)."
+            echo "Test set: **smoke + unit** (label the PR \`full-regression\` for everything)" >> "$GITHUB_STEP_SUMMARY"
             set -- '-Dgroups=smoke|unit' '-Dcucumber.filter.tags=@smoke and not @quarantine'
           fi
           mvn -B -ntp verify "$@" 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
