@@ -14,7 +14,7 @@
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-    <rest-assured.version>5.5.0</rest-assured.version>
+    <rest-assured.version>7.0.0</rest-assured.version>
     <cucumber.version>7.20.1</cucumber.version>
     <junit.version>5.11.3</junit.version>
     <assertj.version>3.26.3</assertj.version>
