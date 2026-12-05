@@ -215,6 +215,22 @@ class BankClientUnitTest {
     }
 
     @Test
+    void everyRequestNamesThisClientForTheSignInRateLimit() {
+        loginSucceeds();
+        BankClient other = new BankClient(stub.baseUrl());
+
+        client.login("t_1", "secret");
+        String first = stub.last().header("X-Test-Client");
+        client.login("t_1", "secret");
+        String again = stub.last().header("X-Test-Client");
+        other.login("t_1", "secret");
+
+        assertThat(first).isEqualTo(client.clientId()).startsWith("java-");
+        assertThat(again).isEqualTo(first);
+        assertThat(stub.last().header("X-Test-Client")).isEqualTo(other.clientId()).isNotEqualTo(first);
+    }
+
+    @Test
     void remembersItsBaseUrl() {
         assertThat(client.baseUrl()).isEqualTo(stub.baseUrl());
     }

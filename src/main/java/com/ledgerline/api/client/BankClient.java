@@ -12,6 +12,7 @@ import io.restassured.specification.RequestSpecification;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 
@@ -27,8 +28,16 @@ public class BankClient {
 
     public static final String SESSION_COOKIE = "ll_session";
 
+    /**
+     * Ledgerline limits failed sign-ins per client. With its test hooks on, it takes the client
+     * from this header instead of the IP, so each BankClient (one simulated customer or attacker)
+     * gets its own budget and a full test run never uses up a shared one. Ignored otherwise.
+     */
+    public static final String TEST_CLIENT_HEADER = "X-Test-Client";
+
     private final String baseUrl;
     private final RequestSpecification spec;
+    private final String clientId = "java-" + UUID.randomUUID();
     private volatile String sessionToken;
 
     /** A client for the Ledgerline at Config.baseUrl(). */
@@ -44,6 +53,7 @@ public class BankClient {
                 .setBasePath("/bank/api")
                 .setContentType(ContentType.JSON)
                 .setAccept(ContentType.JSON)
+                .addHeader(TEST_CLIENT_HEADER, clientId)
                 .build();
     }
 
@@ -168,5 +178,10 @@ public class BankClient {
 
     public String baseUrl() {
         return baseUrl;
+    }
+
+    /** The id this client sends in X-Test-Client. */
+    public String clientId() {
+        return clientId;
     }
 }
