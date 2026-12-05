@@ -1,0 +1,5 @@
+# The Ledgerline commit CI tests against: abravebean/Bank-automation-test-bench.
+# Pinned so a push to Ledgerline can't break this repo's build without a change here.
+# To move it: .github/scripts/bump-ledgerline.sh [branch, tag or SHA], then open a PR.
+# The nightly canary workflow (canary.yml) tests Ledgerline main, so you know when a bump is safe.
+34645121ba62422b4bd9754446bc7ede13ddfc87

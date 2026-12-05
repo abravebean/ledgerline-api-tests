@@ -12,6 +12,7 @@ import io.restassured.specification.RequestSpecification;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 
@@ -27,15 +28,32 @@ public class BankClient {
 
     public static final String SESSION_COOKIE = "ll_session";
 
+    /**
+     * Ledgerline limits failed sign-ins per client. With its test hooks on, it takes the client
+     * from this header instead of the IP, so each BankClient (one simulated customer or attacker)
+     * gets its own budget and a full test run never uses up a shared one. Ignored otherwise.
+     */
+    public static final String TEST_CLIENT_HEADER = "X-Test-Client";
+
+    private final String baseUrl;
     private final RequestSpecification spec;
+    private final String clientId = "java-" + UUID.randomUUID();
     private volatile String sessionToken;
 
+    /** A client for the Ledgerline at Config.baseUrl(). */
     public BankClient() {
+        this(Config.baseUrl());
+    }
+
+    /** A client for the Ledgerline at baseUrl, e.g. "http://localhost:3000". */
+    public BankClient(String baseUrl) {
+        this.baseUrl = baseUrl;
         this.spec = new RequestSpecBuilder()
-                .setBaseUri(Config.baseUrl())
+                .setBaseUri(baseUrl)
                 .setBasePath("/bank/api")
                 .setContentType(ContentType.JSON)
                 .setAccept(ContentType.JSON)
+                .addHeader(TEST_CLIENT_HEADER, clientId)
                 .build();
     }
 
@@ -43,11 +61,21 @@ public class BankClient {
 
     /** Creates a fresh customer through the test-only route (needs DEMO_BANK_TEST_HOOKS=true on the server). */
     public static TestCustomer createTestCustomer(long checkingCents, long savingsCents) {
+        return new BankClient().createCustomer(checkingCents, savingsCents);
+    }
+
+    /** A client already signed in as the customer. */
+    public static BankClient signedInAs(TestCustomer customer) {
+        return new BankClient().signIn(customer);
+    }
+
+    /** Creates a fresh customer on this client's server (needs DEMO_BANK_TEST_HOOKS=true there). */
+    public TestCustomer createCustomer(long checkingCents, long savingsCents) {
         Map<String, Object> body = new HashMap<>();
         body.put("name", "API Test Customer");
         body.put("checkingCents", checkingCents);
         body.put("savingsCents", savingsCents);
-        return new BankClient().request()
+        return request()
                 .body(body)
                 .post("/test/customers")
                 .then()
@@ -57,14 +85,13 @@ public class BankClient {
                 .as(TestCustomer.class);
     }
 
-    /** A client already signed in as the customer. */
-    public static BankClient signedInAs(TestCustomer customer) {
-        BankClient client = new BankClient();
-        client.login(customer.username(), customer.password())
+    /** Signs this client in as the customer, failing the test if that doesn't work. Returns this client. */
+    public BankClient signIn(TestCustomer customer) {
+        login(customer.username(), customer.password())
                 .then()
                 .log().ifValidationFails(LogDetail.ALL)
                 .statusCode(200);
-        return client;
+        return this;
     }
 
     // ------------------------------------------------------------------ API calls
@@ -141,6 +168,20 @@ public class BankClient {
 
     /** A request that replays a given session token, e.g. one that should no longer work. */
     public static RequestSpecification withSessionToken(String token) {
-        return given().spec(new BankClient().spec).cookie(SESSION_COOKIE, token);
+        return new BankClient().withToken(token);
+    }
+
+    /** A request to this client's server that carries the given session token instead of its own. */
+    public RequestSpecification withToken(String token) {
+        return given().spec(spec).cookie(SESSION_COOKIE, token);
+    }
+
+    public String baseUrl() {
+        return baseUrl;
+    }
+
+    /** The id this client sends in X-Test-Client. */
+    public String clientId() {
+        return clientId;
     }
 }

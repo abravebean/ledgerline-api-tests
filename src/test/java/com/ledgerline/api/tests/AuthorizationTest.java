@@ -11,11 +11,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("regression")
 @Tag("security")
 @DisplayName("Authorization (OWASP A01)")
 class AuthorizationTest extends ApiTest {
 
     @Test
+    @Tag("smoke")
     @DisplayName("A customer can't read another customer's transactions (IDOR)")
     void cannotReadSomeoneElsesAccount() {
         TestCustomer alice = BankClient.createTestCustomer(100_000, 0);

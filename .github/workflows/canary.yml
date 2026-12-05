@@ -1,0 +1,64 @@
+name: Canary (Ledgerline main)
+
+# Runs the full suite against the latest Ledgerline main, not the pin. A failure here
+# never blocks a PR in this repo (this workflow doesn't run on pull requests and isn't a
+# required check). It means one of two things:
+#   - Ledgerline main changed behaviour the suite relies on: fix Ledgerline, or update the
+#     tests in a PR that also bumps .github/ledgerline.ref.
+#   - Nothing broke: the pin is just behind. Bump it with .github/scripts/bump-ledgerline.sh.
+on:
+  schedule:
+    - cron: '47 6 * * *' # nightly, 30 minutes after the pinned run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: Full suite vs Ledgerline main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start Ledgerline
+        id: ledgerline
+        uses: ./.github/actions/start-ledgerline
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Run tests
+        env:
+          LEDGERLINE_BASE_URL: http://localhost:3000
+        run: mvn -B -ntp verify 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
+
+      - name: Explain the failure
+        if: failure()
+        env:
+          SHA: ${{ steps.ledgerline.outputs.sha }}
+        run: |
+          pinned="$(grep -v '^#' .github/ledgerline.ref | grep -m1 -E '^[0-9a-f]{40}$')"
+          echo "::warning title=Canary failed::Ledgerline main (${SHA:0:12}) breaks the suite. PRs still test the pin (${pinned:0:12}). Compare: https://github.com/abravebean/Bank-automation-test-bench/compare/${pinned}...${SHA}"
+          python3 .github/scripts/annotate.py mvn.log target/surefire-reports
+
+      - name: Job summary
+        if: always()
+        run: python3 .github/scripts/summary.py target/surefire-reports 2>&1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: canary-reports
+          path: |
+            target/cucumber-report.html
+            target/surefire-reports/
+            ledgerline.log
+          retention-days: 14

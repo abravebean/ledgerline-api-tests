@@ -4,52 +4,42 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled] # 'labeled': adding the full-regression label reruns the job
   schedule:
-    - cron: '17 6 * * *' # nightly, so a change in Ledgerline that breaks the contract is caught within a day
+    - cron: '17 6 * * *' # nightly against the pinned Ledgerline: catches drift in this repo, the runner or dependencies
   workflow_dispatch:
     inputs:
       ledgerline_ref:
-        description: Branch or tag of Bank-automation-test-bench to test against
-        default: main
+        description: Branch, tag or SHA of Bank-automation-test-bench (empty = the pin in .github/ledgerline.ref)
+        default: ''
 
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's run still in progress; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Pull requests run the smoke subset (plus the server-free unit tests) for fast feedback;
+  # main, the nightly run, manual runs and Dependabot PRs run everything. Add the
+  # 'full-regression' label to a PR to run everything there too.
+  # Failed tests are never retried automatically: see docs/FLAKY_TESTS.md.
   api-tests:
-    name: REST Assured + Cucumber vs Ledgerline
+    # A fixed name, so it can be a required status check whichever test set runs.
+    name: API tests vs Ledgerline (pinned)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
-      # The system under test: Ledgerline lives in the main portfolio repo.
-      - name: Check out Ledgerline
-        uses: actions/checkout@v5
+      # The system under test, at the commit pinned in .github/ledgerline.ref.
+      - name: Start Ledgerline
+        id: ledgerline
+        uses: ./.github/actions/start-ledgerline
         with:
-          repository: abravebean/Bank-automation-test-bench
-          ref: ${{ inputs.ledgerline_ref || 'main' }}
-          path: ledgerline
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: ledgerline/package-lock.json
-
-      - name: Start Ledgerline (test hooks on)
-        working-directory: ledgerline
-        env:
-          CHROMEDRIVER_SKIP_DOWNLOAD: 'true'
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: |
-          npm ci --omit=dev --no-audit --no-fund
-          DEMO_BANK_TEST_HOOKS=true PORT=3000 nohup node server.js > ../ledgerline.log 2>&1 &
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:3000/api/health && exit 0
-            sleep 1
-          done
-          echo "::error::Ledgerline did not start"; cat ../ledgerline.log; exit 1
+          ref: ${{ inputs.ledgerline_ref }}
 
       - uses: actions/setup-java@v5
         with:
@@ -60,7 +50,15 @@ jobs:
       - name: Run tests
         env:
           LEDGERLINE_BASE_URL: http://localhost:3000
-        run: mvn -B -ntp verify 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
+          # Dependency updates always get the full suite: a library bump can break any test.
+          SMOKE_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'full-regression') }}
+        run: |
+          if [ "$SMOKE_ONLY" = true ]; then
+            echo "Pull request: smoke and unit tests only (label the PR full-regression to run everything)."
+            echo "Test set: **smoke + unit** (label the PR \`full-regression\` for everything)" >> "$GITHUB_STEP_SUMMARY"
+            set -- '-Dgroups=smoke|unit' '-Dcucumber.filter.tags=@smoke and not @quarantine'
+          fi
+          mvn -B -ntp verify "$@" 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
 
       # Turns compile errors and failed tests into annotations on the run and the PR.
       - name: Annotate failures
@@ -82,3 +80,111 @@ jobs:
             target/surefire-reports/
             ledgerline.log
           retention-days: 30
+
+      # The published report (GitHub Pages): a landing page with the results, plus the Cucumber report.
+      - name: Build report site
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          LEDGERLINE_SHA: ${{ steps.ledgerline.outputs.sha }}
+        run: |
+          python3 .github/scripts/site_index.py target/surefire-reports site
+          mkdir -p site/cucumber
+          cp target/cucumber-report.html site/cucumber/index.html 2>/dev/null || echo "<p>No Cucumber report in this run.</p>" > site/cucumber/index.html
+
+      - name: Upload report site
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: site-tests
+          path: site/
+          retention-days: 7
+
+      # Quarantined tests (tag 'quarantine', see docs/FLAKY_TESTS.md) are left out of the runs
+      # above but still run every night, in their own report, so there's evidence for fixing
+      # or deleting them. This step can't fail the build.
+      - name: Quarantined tests (nightly, informational)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        continue-on-error: true
+        env:
+          LEDGERLINE_BASE_URL: http://localhost:3000
+        run: |
+          mvn -B -ntp surefire:test -DexcludedGroups= -Dgroups=quarantine '-Dcucumber.filter.tags=@quarantine' \
+            -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false \
+            -Dsurefire.reportsDirectory=target/quarantine-reports
+          python3 .github/scripts/summary.py target/quarantine-reports "Quarantined tests" 2>&1 >> "$GITHUB_STEP_SUMMARY"
+
+  # Mutation testing of the client and helpers in src/main. Runs only the *UnitTest classes,
+  # which need no server, so it's quick; it's kept off PRs to keep their feedback fast.
+  mutation:
+    name: Mutation testing (PIT)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Run PIT
+        run: mvn -B -ntp test-compile org.pitest:pitest-maven:mutationCoverage
+
+      - name: Mutation score
+        if: always()
+        run: python3 .github/scripts/mutation_score.py target/pit-reports/mutations.xml 2>&1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload PIT report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: mutation-report
+          path: target/pit-reports/
+          retention-days: 30
+
+      - name: Build mutation part of the report site
+        if: always()
+        run: |
+          mkdir -p site/mutation site/badges
+          cp -r target/pit-reports/. site/mutation/ 2>/dev/null || echo "<p>The mutation run did not finish.</p>" > site/mutation/index.html
+          python3 .github/scripts/mutation_score.py target/pit-reports/mutations.xml site/badges/mutation.json > /dev/null 2>&1 || true
+
+      - name: Upload report site
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: site-mutation
+          path: site/
+          retention-days: 7
+
+  # Publishes the report to GitHub Pages: https://abravebean.github.io/ledgerline-api-tests/
+  # Only from main (pushes and the nightly run), and even when tests failed: a red report is
+  # exactly the one worth reading. One-time setup: Settings > Pages > Source: GitHub Actions.
+  pages:
+    name: Publish report
+    needs: [api-tests, mutation]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

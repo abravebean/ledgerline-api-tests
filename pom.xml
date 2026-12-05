@@ -19,9 +19,15 @@
     <junit.version>5.11.3</junit.version>
     <assertj.version>3.26.3</assertj.version>
     <jackson.version>2.18.1</jackson.version>
+    <pitest.version>1.17.1</pitest.version>
+    <pitest-junit5.version>1.2.1</pitest-junit5.version>
 
     <!-- Where Ledgerline is running. Override with -Dledgerline.baseUrl=... or LEDGERLINE_BASE_URL. -->
     <ledgerline.baseUrl>http://localhost:3000</ledgerline.baseUrl>
+    <!-- Response-time budget per API call, in ms. Override with -Dledgerline.responseBudgetMs=... or LEDGERLINE_RESPONSE_BUDGET_MS. -->
+    <ledgerline.responseBudgetMs>1000</ledgerline.responseBudgetMs>
+    <!-- Quarantined (known-flaky) tests are left out by default; run them with -DexcludedGroups= -Dgroups=quarantine. See docs/FLAKY_TESTS.md. -->
+    <excludedGroups>quarantine</excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -44,12 +50,11 @@
   </dependencyManagement>
 
   <dependencies>
-    <!-- HTTP + assertions for REST APIs -->
+    <!-- HTTP + assertions for REST APIs. Compile scope: the client and helpers in src/main use them. -->
     <dependency>
       <groupId>io.rest-assured</groupId>
       <artifactId>rest-assured</artifactId>
       <version>${rest-assured.version}</version>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>io.rest-assured</groupId>
@@ -61,7 +66,6 @@
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
       <version>${jackson.version}</version>
-      <scope>test</scope>
     </dependency>
 
     <!-- JUnit 5 -->
@@ -73,6 +77,12 @@
     <dependency>
       <groupId>org.junit.platform</groupId>
       <artifactId>junit-platform-suite</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Explicit, so PIT's JUnit 5 plugin uses the same platform version as Surefire (version from the JUnit BOM). -->
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -114,9 +124,54 @@
         <configuration>
           <systemPropertyVariables>
             <ledgerline.baseUrl>${ledgerline.baseUrl}</ledgerline.baseUrl>
+            <ledgerline.responseBudgetMs>${ledgerline.responseBudgetMs}</ledgerline.responseBudgetMs>
           </systemPropertyVariables>
-          <!-- Run with a tag filter, e.g. -Dgroups=security (JUnit) or -Dcucumber.filter.tags=@smoke -->
+          <!--
+            Tags: smoke (fast pre-merge subset), regression (everything that needs Ledgerline), unit (no server).
+            PRs run: mvn verify -Dgroups='smoke|unit' -Dcucumber.filter.tags='@smoke and not @quarantine'
+            Never retried automatically: a test that fails once has failed. See docs/FLAKY_TESTS.md.
+          -->
+          <rerunFailingTestsCount>0</rerunFailingTestsCount>
           <trimStackTrace>false</trimStackTrace>
+        </configuration>
+      </plugin>
+      <!--
+        Mutation testing for the client and helpers in src/main (not for Ledgerline itself).
+        Runs only the *UnitTest classes, which need no server, so it takes about a minute:
+          mvn test-compile org.pitest:pitest-maven:mutationCoverage
+        Report: target/pit-reports/index.html. CI runs it on main and nightly.
+      -->
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>${pitest.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>${pitest-junit5.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>com.ledgerline.api.client.*</param>
+            <param>com.ledgerline.api.config.*</param>
+            <param>com.ledgerline.api.model.*</param>
+            <param>com.ledgerline.api.support.*</param>
+          </targetClasses>
+          <!-- Calls a live server's health and test-hook routes; covered by every integration run instead. -->
+          <excludedClasses>
+            <param>com.ledgerline.api.support.LedgerlineAvailable</param>
+          </excludedClasses>
+          <targetTests>
+            <param>com.ledgerline.api.*UnitTest</param>
+          </targetTests>
+          <outputFormats>
+            <param>HTML</param>
+            <param>XML</param>
+          </outputFormats>
+          <timestampedReports>false</timestampedReports>
+          <threads>2</threads>
         </configuration>
       </plugin>
     </plugins>

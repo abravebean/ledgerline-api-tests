@@ -9,11 +9,13 @@ import org.junit.jupiter.api.Test;
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 
 /** Response shapes are checked against JSON Schemas in src/test/resources/schemas. */
+@Tag("regression")
 @Tag("contract")
 @DisplayName("API contracts (JSON Schema)")
 class ContractTest extends ApiTest {
 
     @Test
+    @Tag("smoke")
     @DisplayName("GET /accounts")
     void accounts() {
         BankClient.signedInAs(BankClient.createTestCustomer(100_000, 500_000))
@@ -33,6 +35,7 @@ class ContractTest extends ApiTest {
     }
 
     @Test
+    @Tag("smoke")
     @DisplayName("POST /transfers (201)")
     void transferCreated() {
         TestCustomer customer = BankClient.createTestCustomer(100_000, 0);

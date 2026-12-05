@@ -2,6 +2,7 @@ package com.ledgerline.api.tests;
 
 import com.ledgerline.api.client.BankClient;
 import com.ledgerline.api.model.TestCustomer;
+import com.ledgerline.api.support.Money;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -14,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Equivalence partitioning and boundary value analysis on the transfer amount.
  * Every case starts from a fresh customer with $1,000.00 in checking.
  */
+@Tag("regression")
 @Tag("rules")
 @DisplayName("Transfer amount: partitions and boundaries")
 class TransferAmountBoundaryTest extends ApiTest {
@@ -38,7 +40,7 @@ class TransferAmountBoundaryTest extends ApiTest {
         Response response = client.transfer(customer.checking().id(), customer.savings().id(), amount);
 
         assertThat(response.statusCode()).as(why).isEqualTo(expectedStatus);
-        long expectedChecking = expectedStatus == 201 ? 100_000 - Math.round(Double.parseDouble(amount) * 100) : 100_000;
+        long expectedChecking = expectedStatus == 201 ? 100_000 - Money.toCents(amount) : 100_000;
         assertThat(client.balanceCents("checking")).as("checking balance after: " + why).isEqualTo(expectedChecking);
         if (expectedStatus == 400) {
             assertThat(response.jsonPath().getString("field")).isEqualTo("amount");

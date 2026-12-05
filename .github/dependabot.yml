@@ -1,0 +1,36 @@
+# Weekly dependency updates. Each PR runs the full regression suite (see api-tests.yml),
+# because a library bump can break any test, not just the smoke subset.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Libraries released together move together, so one PR doesn't half-upgrade them.
+      junit:
+        patterns: ["org.junit*"]
+      cucumber:
+        patterns: ["io.cucumber:*"]
+      rest-assured:
+        patterns: ["io.rest-assured:*"]
+      jackson:
+        patterns: ["com.fasterxml.jackson*"]
+      pitest:
+        patterns: ["org.pitest:*"]
+      maven-plugins:
+        patterns: ["org.apache.maven.plugins:*"]
+
+  - package-ecosystem: github-actions
+    # The workflows, plus the composite action that starts Ledgerline.
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

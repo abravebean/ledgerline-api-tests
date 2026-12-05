@@ -12,11 +12,13 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Tag("regression")
 @Tag("security")
 @DisplayName("Sign-in security (OWASP A07)")
 class SignInSecurityTest extends ApiTest {
 
     @Test
+    @Tag("smoke")
     @DisplayName("Locks after 3 failed attempts and refuses the right password while locked")
     void lockoutAfterThreeFailures() {
         TestCustomer customer = BankClient.createTestCustomer(100_000, 0);
