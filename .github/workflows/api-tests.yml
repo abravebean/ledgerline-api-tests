@@ -113,6 +113,60 @@ jobs:
             -Dsurefire.reportsDirectory=target/quarantine-reports
           python3 .github/scripts/summary.py target/quarantine-reports "Quarantined tests" 2>&1 >> "$GITHUB_STEP_SUMMARY"
 
+  # Selenium WebDriver + TestNG suite (ui-tests/), in its own job and against its own Ledgerline,
+  # so it runs in parallel with the API suite and one never hides the other's results.
+  # Pull requests run the smoke group; everything else runs the full suite.
+  ui-tests:
+    name: UI tests vs Ledgerline (pinned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start Ledgerline
+        uses: ./.github/actions/start-ledgerline
+        with:
+          ref: ${{ inputs.ledgerline_ref }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: ui-tests/pom.xml
+
+      # Chrome is preinstalled on the runner; Selenium Manager fetches the matching driver.
+      - name: Run UI tests (headless Chrome)
+        env:
+          LEDGERLINE_BASE_URL: http://localhost:3000
+          SMOKE_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'full-regression') }}
+        run: |
+          suite=testng
+          if [ "$SMOKE_ONLY" = true ]; then
+            suite=testng-smoke
+            echo "Test set: **UI smoke** (label the PR \`full-regression\` for everything)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          mvn -B -ntp -f ui-tests/pom.xml verify -Dsuite=$suite 2>&1 | tee ui-mvn.log; exit ${PIPESTATUS[0]}
+
+      - name: Annotate failures
+        if: failure()
+        run: python3 .github/scripts/annotate.py ui-mvn.log ui-tests/target/surefire-reports ui-tests
+
+      - name: Job summary
+        if: always()
+        run: python3 .github/scripts/summary.py ui-tests/target/surefire-reports "Ledgerline UI tests" 2>&1 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ui-test-reports
+          path: |
+            ui-tests/target/surefire-reports/
+            ui-tests/target/screenshots/
+            ledgerline.log
+          retention-days: 30
+
   # Mutation testing of the client and helpers in src/main. Runs only the *UnitTest classes,
   # which need no server, so it's quick; it's kept off PRs to keep their feedback fast.
   mutation:

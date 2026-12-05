@@ -1,4 +1,4 @@
-# Ledgerline API Tests (Java · REST Assured · Cucumber)
+# Ledgerline Java Tests (REST Assured · Cucumber · Selenium · TestNG)
 
 [![API tests](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml/badge.svg?branch=main)](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/api-tests.yml?query=branch%3Amain)
 [![Canary: Ledgerline main](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/canary.yml/badge.svg)](https://github.com/abravebean/ledgerline-api-tests/actions/workflows/canary.yml)
@@ -7,9 +7,12 @@
 
 **Latest test report:** <https://abravebean.github.io/ledgerline-api-tests/> (results by class, the Cucumber report, and the mutation report; updated on every push to `main` and nightly).
 
-API test automation in **Java 17** for **Ledgerline**, the fictional demo bank in my [Bank Automation Test Bench](https://github.com/abravebean/Bank-automation-test-bench) portfolio project. It covers the same banking risks as the TypeScript suite over there, written in the stack most bank QA teams use: **Maven, JUnit 5, REST Assured, Cucumber (BDD) and AssertJ**.
+Test automation in **Java 17** for **Ledgerline**, the fictional demo bank in my [Bank Automation Test Bench](https://github.com/abravebean/Bank-automation-test-bench) portfolio project. It covers the same banking risks as the TypeScript suite over there, written in the stack most bank QA teams use:
 
-GitHub Actions starts a fresh Ledgerline server for every run: pull requests get a fast smoke subset, and every push to `main` and a nightly run get the full regression suite.
+- **API suite** (this folder): Maven, JUnit 5, REST Assured, Cucumber (BDD), AssertJ
+- **UI suite** ([`ui-tests/`](ui-tests)): Selenium WebDriver, TestNG, Page Object Model, parallel browsers
+
+GitHub Actions starts a fresh Ledgerline server for each suite on every run: pull requests get a fast smoke subset of both, and every push to `main` and a nightly run get everything.
 
 > Ledgerline is a demo bank I built for testing. Nothing here touches a real bank.
 
@@ -31,7 +34,25 @@ GitHub Actions starts a fresh Ledgerline server for every run: pull requests get
 
 Three tests describe behaviour Ledgerline doesn't have yet (HTML stack traces on parser errors, a memo cut in the middle of an emoji, no per-client rate limit on sign-in). They're `@Disabled` with the reason, so they show as skipped in every report; [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md#known-defects) lists the fix each needs in Ledgerline.
 
-## How it's built
+## UI suite: Selenium WebDriver + TestNG
+
+| Area | Tests |
+|---|---|
+| **Sign-in** | Sign in and out; wrong password shows an error and clears the field; lockout after 3 failures even for the right password; password field is masked |
+| **Transfers** | Receipt, both balances and the history row update; invalid amounts (`0`, `-20`, `12.345`, `abc`, `1e3`, one cent over the balance) refused with a clear message and `aria-invalid`; boundary amounts accepted (`0.01`, one cent under, exactly the balance); double-click moves money once; the daily limit explains how much is left |
+| **Session security** | Opening another customer's account by URL shows "Account not found" (IDOR); Back after sign-out shows no data; the session cookie is `HttpOnly`, `SameSite=Strict`, scoped to `/bank` and invisible to `document.cookie` |
+
+How it's built:
+
+- **Page Object Model** (`pages/`): `LoginPage`, `AccountsPage`, `TransferPage`, `HistoryPage`. Tests read like the user's journey; locators live in one place and use the app's `data-testid` attributes.
+- **Explicit waits only.** `WebDriverWait` on the real signal (the password field clearing when the server answers, the transfer form becoming visible after it's reset, the expected balance text), never `Thread.sleep`.
+- **Parallel and isolated.** `testng.xml` runs methods four at a time (data-provider rows two at a time, so a 4-CPU runner never has more than about five browsers open). Each thread gets its own browser through a `ThreadLocal<WebDriver>`, and each test creates its own customer through the API, so tests never share state.
+- **Data-driven.** `@DataProvider` tables for rejected and accepted amounts.
+- **Groups.** `smoke` for the quick pre-merge check (`testng-smoke.xml`), plus `regression` and `security`.
+- **Screenshot on failure.** A TestNG `ITestListener` saves a screenshot and the URL to `target/screenshots/`, uploaded by CI.
+- **Selenium Manager** (built into Selenium 4) finds the right driver, so there's no driver binary to install. Chrome by default, also Firefox and Edge.
+
+## How the API suite is built
 
 ```
 src/main/java/com/ledgerline/api/       the test framework (mutation-tested, see below)
@@ -88,13 +109,19 @@ mvn test -Dtest=RunCucumberTest       # just the Cucumber scenarios
 
 # Against another host
 LEDGERLINE_BASE_URL=http://localhost:4000 mvn verify
+
+# UI suite (Selenium + TestNG)
+mvn -f ui-tests/pom.xml verify                         # all of it, headless Chrome, 4 in parallel
+mvn -f ui-tests/pom.xml verify -Dsuite=testng-smoke    # smoke group only (what PRs run)
+mvn -f ui-tests/pom.xml verify -Dheadless=false        # watch the browsers
+mvn -f ui-tests/pom.xml verify -Dbrowser=firefox       # chrome, firefox or edge
 ```
 
-Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucumber.json`, and JUnit XML in `surefire-reports/`.
+Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucumber.json`, and JUnit XML in `surefire-reports/`. The UI suite writes to `ui-tests/target/`, with screenshots of any failure in `screenshots/`.
 
 ## CI
 
-`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17 (smoke and unit tests on pull requests, everything elsewhere). Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
+`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17 (smoke and unit tests on pull requests, everything elsewhere). A second job does the same for the UI suite in headless Chrome, against its own Ledgerline, in parallel. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
 
 Failed tests are never retried automatically, and dependencies are kept current by Dependabot (Maven and GitHub Actions, weekly, related libraries grouped into one PR). Dependabot PRs always run the full suite.
 

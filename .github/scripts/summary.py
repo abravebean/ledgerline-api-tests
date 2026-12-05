@@ -19,12 +19,12 @@ for path in sorted(glob.glob(f'{sys.argv[1]}/TEST-*.xml')):
     rows.append(f"| {'✅' if ok else '❌'} | {name} | {counts['tests']} | {counts['failures'] + counts['errors']} | {float(root.get('time', 0)):.1f}s |")
 
 failed = totals['failures'] + totals['errors']
+passed = totals['tests'] - failed - totals['skipped']
 print(f'## {title}\n')
-print(f"**{totals['tests'] - failed - totals['skipped']} passed**, {failed} failed, {totals['skipped']} skipped\n")
+print(f"**{passed} passed**, {failed} failed, {totals['skipped']} skipped\n")
 print('| | Suite | Tests | Failed | Time |\n|---|---|---|---|---|')
 print('\n'.join(rows) or '| | No results | | | |')
-print('\nThe Cucumber HTML report is in the `test-reports` artifact.')
+print()
 
 # Also as an annotation, so the counts show on the run page without opening the summary.
-notice = f"{totals['tests'] - failed - totals['skipped']} passed, {failed} failed, {totals['skipped']} skipped"
-print(f'::notice title={title}::{notice}', file=sys.stderr)
+print(f"::notice title={title}::{passed} passed, {failed} failed, {totals['skipped']} skipped", file=sys.stderr)

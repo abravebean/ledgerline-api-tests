@@ -3,7 +3,10 @@
 version: 2
 updates:
   - package-ecosystem: maven
-    directory: /
+    # The API suite and the Selenium UI suite (ui-tests/) are separate Maven projects.
+    directories:
+      - /
+      - /ui-tests
     schedule:
       interval: weekly
       day: monday
@@ -20,6 +23,8 @@ updates:
         patterns: ["com.fasterxml.jackson*"]
       pitest:
         patterns: ["org.pitest:*"]
+      selenium:
+        patterns: ["org.seleniumhq.selenium:*"]
       maven-plugins:
         patterns: ["org.apache.maven.plugins:*"]
 
