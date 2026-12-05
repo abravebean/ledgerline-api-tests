@@ -1,0 +1,65 @@
+name: Start Ledgerline
+description: >
+  Checks out Ledgerline (abravebean/Bank-automation-test-bench) at a given ref,
+  starts it on port 3000 with its test hooks on, and waits for /api/health.
+inputs:
+  ref:
+    description: Branch, tag or commit SHA of Bank-automation-test-bench. Empty means the pin in .github/ledgerline.ref.
+    required: false
+    default: ''
+outputs:
+  sha:
+    description: The Ledgerline commit that was started
+    value: ${{ steps.resolve.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve the Ledgerline ref
+      id: ref
+      shell: bash
+      env:
+        REQUESTED: ${{ inputs.ref }}
+      run: |
+        ref="$REQUESTED"
+        if [ -z "$ref" ]; then
+          ref="$(grep -v '^#' .github/ledgerline.ref | grep -m1 -E '^[0-9a-f]{40}$')"
+        fi
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+    - name: Check out Ledgerline
+      uses: actions/checkout@v5
+      with:
+        repository: abravebean/Bank-automation-test-bench
+        ref: ${{ steps.ref.outputs.ref }}
+        path: ledgerline
+
+    - name: Record the commit under test
+      id: resolve
+      shell: bash
+      env:
+        REQUESTED: ${{ steps.ref.outputs.ref }}
+      run: |
+        sha="$(git -C ledgerline rev-parse HEAD)"
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        echo "Ledgerline under test: [\`${sha:0:12}\`](https://github.com/abravebean/Bank-automation-test-bench/commit/$sha) (requested \`$REQUESTED\`)" >> "$GITHUB_STEP_SUMMARY"
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 20
+        cache: npm
+        cache-dependency-path: ledgerline/package-lock.json
+
+    - name: Start Ledgerline (test hooks on)
+      shell: bash
+      working-directory: ledgerline
+      env:
+        CHROMEDRIVER_SKIP_DOWNLOAD: 'true'
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      run: |
+        npm ci --omit=dev --no-audit --no-fund
+        DEMO_BANK_TEST_HOOKS=true PORT=3000 nohup node server.js > ../ledgerline.log 2>&1 &
+        for i in $(seq 1 30); do
+          curl -sf http://localhost:3000/api/health > /dev/null && exit 0
+          sleep 1
+        done
+        echo "::error::Ledgerline did not start"; cat ../ledgerline.log; exit 1

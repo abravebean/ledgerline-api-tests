@@ -5,51 +5,29 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 6 * * *' # nightly, so a change in Ledgerline that breaks the contract is caught within a day
+    - cron: '17 6 * * *' # nightly against the pinned Ledgerline: catches drift in this repo, the runner or dependencies
   workflow_dispatch:
     inputs:
       ledgerline_ref:
-        description: Branch or tag of Bank-automation-test-bench to test against
-        default: main
+        description: Branch, tag or SHA of Bank-automation-test-bench (empty = the pin in .github/ledgerline.ref)
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   api-tests:
-    name: REST Assured + Cucumber vs Ledgerline
+    name: REST Assured + Cucumber vs Ledgerline (pinned)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
-      # The system under test: Ledgerline lives in the main portfolio repo.
-      - name: Check out Ledgerline
-        uses: actions/checkout@v5
+      # The system under test, at the commit pinned in .github/ledgerline.ref.
+      - name: Start Ledgerline
+        uses: ./.github/actions/start-ledgerline
         with:
-          repository: abravebean/Bank-automation-test-bench
-          ref: ${{ inputs.ledgerline_ref || 'main' }}
-          path: ledgerline
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: ledgerline/package-lock.json
-
-      - name: Start Ledgerline (test hooks on)
-        working-directory: ledgerline
-        env:
-          CHROMEDRIVER_SKIP_DOWNLOAD: 'true'
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: |
-          npm ci --omit=dev --no-audit --no-fund
-          DEMO_BANK_TEST_HOOKS=true PORT=3000 nohup node server.js > ../ledgerline.log 2>&1 &
-          for i in $(seq 1 30); do
-            curl -sf http://localhost:3000/api/health && exit 0
-            sleep 1
-          done
-          echo "::error::Ledgerline did not start"; cat ../ledgerline.log; exit 1
+          ref: ${{ inputs.ledgerline_ref }}
 
       - uses: actions/setup-java@v5
         with:

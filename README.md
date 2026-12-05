@@ -67,7 +67,21 @@ Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucum
 
 ## CI
 
-`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the Cucumber HTML report is uploaded as an artifact. A nightly run catches a Ledgerline change that breaks the API contract even when this repo hasn't changed.
+`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the Cucumber HTML report is uploaded as an artifact.
+
+### Which Ledgerline version is tested
+
+Ledgerline is **pinned to a commit** in [`.github/ledgerline.ref`](.github/ledgerline.ref), so a push to the Ledgerline repo can't turn this repo's build red. Pushes, pull requests and the nightly run all use the pin (a manual run can override it with the `ledgerline_ref` input). The commit under test is printed in each run's summary.
+
+A separate **canary** workflow ([`canary.yml`](.github/workflows/canary.yml)) runs the full suite nightly against Ledgerline `main`. It doesn't run on pull requests and isn't a required check, so a red canary never blocks a merge here. It tells you either that Ledgerline changed something the tests rely on, or that the pin is simply behind.
+
+To move the pin:
+
+```bash
+.github/scripts/bump-ledgerline.sh            # latest Ledgerline main
+.github/scripts/bump-ledgerline.sh <tag|sha>  # a specific tag or commit
+git commit -am "Bump Ledgerline to <sha>" && git push   # then open a PR; its CI tests the new pin
+```
 
 ## Talking about it in an interview
 
