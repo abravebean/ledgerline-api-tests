@@ -23,10 +23,11 @@ concurrency:
 
 jobs:
   # Pull requests run the smoke subset (plus the server-free unit tests) for fast feedback;
-  # main, the nightly run and manual runs run everything. Add the 'full-regression' label
-  # to a PR to run everything there too.
+  # main, the nightly run, manual runs and Dependabot PRs run everything. Add the
+  # 'full-regression' label to a PR to run everything there too.
+  # Failed tests are never retried automatically: see docs/FLAKY_TESTS.md.
   api-tests:
-    name: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-regression')) && 'Smoke' || 'Full regression' }} vs Ledgerline (pinned)
+    name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'full-regression')) && 'Smoke' || 'Full regression' }} vs Ledgerline (pinned)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -48,11 +49,12 @@ jobs:
       - name: Run tests
         env:
           LEDGERLINE_BASE_URL: http://localhost:3000
-          SMOKE_ONLY: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-regression') }}
+          # Dependency updates always get the full suite: a library bump can break any test.
+          SMOKE_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'full-regression') }}
         run: |
           if [ "$SMOKE_ONLY" = true ]; then
             echo "Pull request: smoke and unit tests only (label the PR full-regression to run everything)."
-            set -- '-Dgroups=smoke|unit' '-Dcucumber.filter.tags=@smoke'
+            set -- '-Dgroups=smoke|unit' '-Dcucumber.filter.tags=@smoke and not @quarantine'
           fi
           mvn -B -ntp verify "$@" 2>&1 | tee mvn.log; exit ${PIPESTATUS[0]}
 
@@ -94,6 +96,20 @@ jobs:
           name: site-tests
           path: site/
           retention-days: 7
+
+      # Quarantined tests (tag 'quarantine', see docs/FLAKY_TESTS.md) are left out of the runs
+      # above but still run every night, in their own report, so there's evidence for fixing
+      # or deleting them. This step can't fail the build.
+      - name: Quarantined tests (nightly, informational)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        continue-on-error: true
+        env:
+          LEDGERLINE_BASE_URL: http://localhost:3000
+        run: |
+          mvn -B -ntp surefire:test -DexcludedGroups= -Dgroups=quarantine '-Dcucumber.filter.tags=@quarantine' \
+            -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false \
+            -Dsurefire.reportsDirectory=target/quarantine-reports
+          python3 .github/scripts/summary.py target/quarantine-reports "Quarantined tests" 2>&1 >> "$GITHUB_STEP_SUMMARY"
 
   # Mutation testing of the client and helpers in src/main. Runs only the *UnitTest classes,
   # which need no server, so it's quick; it's kept off PRs to keep their feedback fast.

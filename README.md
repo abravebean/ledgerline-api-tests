@@ -81,7 +81,7 @@ mvn verify
 
 # Only some of it
 mvn test -Dtest=AuthorizationTest
-mvn verify -Dgroups='smoke|unit' -Dcucumber.filter.tags=@smoke   # the fast subset pull requests run
+mvn verify -Dgroups='smoke|unit' -Dcucumber.filter.tags='@smoke and not @quarantine'   # the fast subset PRs run
 mvn test -Dgroups=security            # by area: rules, security, integrity, contract, abuse, input-validation, performance
 mvn test -Dgroups=unit                # just the framework's unit tests, no server needed
 mvn test -Dtest=RunCucumberTest       # just the Cucumber scenarios
@@ -95,6 +95,8 @@ Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucum
 ## CI
 
 `.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17 (smoke and unit tests on pull requests, everything elsewhere). Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
+
+Failed tests are never retried automatically, and dependencies are kept current by Dependabot (Maven and GitHub Actions, weekly, related libraries grouped into one PR). Dependabot PRs always run the full suite.
 
 ### Which Ledgerline version is tested
 
@@ -112,5 +114,5 @@ git switch -c bump-ledgerline && git commit -am "Bump Ledgerline to <sha>"   # p
 
 ## More
 
-- [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md): known defects in Ledgerline that have tests waiting for them
+- [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md): the flaky-test policy (no automatic retries; quarantine only with an issue) and the known Ledgerline defects that have tests waiting for them
 - [docs/INTERVIEW.md](docs/INTERVIEW.md): notes on the design decisions, written as interview questions and answers
