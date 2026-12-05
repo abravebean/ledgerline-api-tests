@@ -2,7 +2,7 @@ package com.ledgerline.api.tests;
 
 import com.ledgerline.api.client.BankClient;
 import com.ledgerline.api.model.TestCustomer;
-import org.junit.jupiter.api.Disabled;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,9 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Password guessing (OWASP API4:2023 resource consumption, A07 authentication failures).
- * Ledgerline locks a username after 3 failures in a row. These tests check the counter
- * itself: what resets it, whether parallel guesses can get past it, and that one locked
- * username doesn't lock anyone else.
+ * Ledgerline locks a username after 3 failures in a row, and limits failed sign-ins per client
+ * (100 in 10 minutes). These tests check both counters: what resets the lockout, whether
+ * parallel guesses can get past it, that one locked username or one limited client doesn't
+ * affect anyone else, and that spraying one password across many usernames is stopped.
  */
 @Tag("regression")
 @Tag("abuse")
@@ -88,18 +89,32 @@ class LockoutAndRateLimitTest extends ApiTest {
     }
 
     @Test
-    @Disabled("Known gap in Ledgerline: no per-client rate limit on /bank/api/login. "
-            + "Lockout is per username, so one client can try one password against many usernames "
-            + "(password spraying) without ever being slowed down. Enable when Ledgerline adds one. "
-            + "See docs/FLAKY_TESTS.md, 'Known defects'.")
-    @DisplayName("Sign-in attempts against many usernames from one client are throttled (429)")
+    @DisplayName("One client spraying a password across 101 usernames is refused with 429 and Retry-After")
     void passwordSprayingIsThrottled() {
-        BankClient client = new BankClient();
-        List<Integer> statuses = new ArrayList<>();
-        for (int i = 0; i < 50; i++) {
-            statuses.add(client.login("spray_" + System.nanoTime() + "_" + i, "Winter2026!").statusCode());
+        // Ledgerline allows 100 failed sign-ins per client in 10 minutes (LOGIN_FAILURES_PER_CLIENT).
+        // Every username here is different, so no username's own lockout ever trips.
+        BankClient sprayer = new BankClient(); // its own X-Test-Client id, so no other test's budget is used
+        for (int i = 0; i < 100; i++) {
+            assertThat(sprayer.login("spray_" + i + "_" + System.nanoTime(), "Winter2026!").statusCode()).as("attempt %d", i + 1).isEqualTo(401);
         }
 
-        assertThat(statuses).contains(429);
+        Response refused = sprayer.login("spray_last_" + System.nanoTime(), "Winter2026!");
+
+        assertThat(refused.statusCode()).isEqualTo(429);
+        assertThat(Long.parseLong(refused.getHeader("Retry-After"))).isBetween(1L, 600L);
+        assertThat(refused.jsonPath().getString("error")).contains("Too many failed sign-in attempts");
+    }
+
+    @Test
+    @DisplayName("Another client is not affected by one client's limit")
+    void rateLimitIsPerClient() {
+        TestCustomer customer = BankClient.createTestCustomer(100_000, 0);
+        BankClient sprayer = new BankClient();
+        for (int i = 0; i < 101; i++) {
+            sprayer.login("noise_" + i + "_" + System.nanoTime(), "x");
+        }
+        assertThat(sprayer.login(customer.username(), customer.password()).statusCode()).isEqualTo(429);
+
+        assertThat(new BankClient().login(customer.username(), customer.password()).statusCode()).isEqualTo(200);
     }
 }

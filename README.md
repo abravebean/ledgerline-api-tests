@@ -25,14 +25,15 @@ GitHub Actions starts a fresh Ledgerline server for each suite on every run: pul
 | **Authorization (OWASP A01)** | A customer can't read or move another customer's money (IDOR returns 404, not 403); every route needs a session | `AuthorizationTest`, `security.feature` |
 | **Sign-in security (OWASP A07)** | Lockout after 3 failures, same response for real and fake usernames, `HttpOnly` + `SameSite=Strict` cookie, sign-out kills the session server-side | `SignInSecurityTest`, `security.feature` |
 | **Double spending (CWE-362)** | `Idempotency-Key` replay moves money once; 20 simultaneous $100 transfers from $1,000: exactly 10 succeed and the balance never goes negative | `IdempotencyAndConcurrencyTest` |
-| **API contracts** | Responses validated against JSON Schemas (masked account numbers, integer cents, money format) | `ContractTest`, `src/test/resources/schemas/` |
+| **API contracts** | Responses validated against JSON Schemas (masked account numbers, integer cents, money format); every operation and status the suite relies on is in Ledgerline's published OpenAPI description, and the client's records have exactly the fields it requires | `ContractTest`, `src/test/resources/schemas/`, `OpenApiContractTest` |
 | **Mass assignment (OWASP API3)** | Extra fields (`amountCents`, `owner`, `id`, `reference`, `role`, a chosen username) are ignored; a duplicated JSON key can't swap in someone else's account | `MassAssignmentTest` |
 | **Negative amounts** | `-20` as a JSON number, `-0.01`, `−5.00` (Unicode minus), `(5.00)`, `+5.00`; negative or fractional opening balances | `NegativeAmountTest` |
-| **Lockout and rate limiting** | A success resets the failure count; 30 parallel guesses still get only 2 tries; one locked username doesn't lock another | `LockoutAndRateLimitTest` |
+| **Lockout and rate limiting** | A success resets the failure count; 30 parallel guesses still get only 2 tries; one locked username doesn't lock another; spraying one password across 101 usernames gets 429 with `Retry-After`, and only for that client | `LockoutAndRateLimitTest` |
 | **Oversized, malformed and odd input** | 20 kB body is 413; malformed JSON, `null`, `[]` and `text/plain` are 400 with no money moved; fullwidth, Arabic-Indic and zero-width digits refused; emoji, bidi controls and NUL in a memo stored exactly; look-alike usernames don't sign in | `InputAbuseTest` |
+| **Time-based rules** | Lockout opens after exactly 15 minutes, sessions end after 15 idle minutes, the daily limit resets the next day: tested without waiting, by moving one customer's clock on the server | `TimeBasedRulesTest` |
 | **Response time** | Median of 5 calls to sign-in, accounts, history and transfer within a budget (1000 ms by default) | `ResponseTimeTest` |
 
-Three tests describe behaviour Ledgerline doesn't have yet (HTML stack traces on parser errors, a memo cut in the middle of an emoji, no per-client rate limit on sign-in). They're `@Disabled` with the reason, so they show as skipped in every report; [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md#known-defects) lists the fix each needs in Ledgerline.
+Tests written for behaviour Ledgerline didn't have yet are kept `@Disabled` with the reason until it does; [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md#known-defects) lists them. Three found real defects (HTML stack traces on parser errors, a memo cut in the middle of an emoji, no per-client sign-in limit), all now fixed in Ledgerline and guarded by these tests.
 
 ## UI suite: Selenium WebDriver + TestNG
 
@@ -141,5 +142,5 @@ git switch -c bump-ledgerline && git commit -am "Bump Ledgerline to <sha>"   # p
 
 ## More
 
-- [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md): the flaky-test policy (no automatic retries; quarantine only with an issue) and the known Ledgerline defects that have tests waiting for them
+- [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md): the flaky-test policy (no automatic retries; quarantine only with an issue) and the Ledgerline defects these tests found
 - [docs/INTERVIEW.md](docs/INTERVIEW.md): notes on the design decisions, written as interview questions and answers

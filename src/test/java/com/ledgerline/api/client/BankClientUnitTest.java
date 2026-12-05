@@ -231,6 +231,14 @@ class BankClientUnitTest {
     }
 
     @Test
+    void advanceClockPostsMinutesForThatCustomer() {
+        stub.on("POST /bank/api/test/customers/t_abc/clock", Reply.json(200, "{\"username\":\"t_abc\",\"now\":\"2026-01-01T00:15:00.000Z\"}"));
+
+        assertThat(client.advanceClock("t_abc", 15).statusCode()).isEqualTo(200);
+        assertThat(stub.last().body()).isEqualTo("{\"minutes\":15}");
+    }
+
+    @Test
     void remembersItsBaseUrl() {
         assertThat(client.baseUrl()).isEqualTo(stub.baseUrl());
     }

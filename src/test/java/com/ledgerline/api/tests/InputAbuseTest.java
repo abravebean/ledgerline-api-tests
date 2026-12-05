@@ -4,7 +4,6 @@ import com.ledgerline.api.client.BankClient;
 import com.ledgerline.api.model.TestCustomer;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -98,10 +97,6 @@ class InputAbuseTest extends ApiTest {
     }
 
     @Test
-    @Disabled("Known defect in Ledgerline: body-parser errors (malformed JSON, 413) fall through to "
-            + "Express's default handler, which answers in HTML and, without NODE_ENV=production, includes "
-            + "the stack trace and node_modules paths. Enable when the bank router has a JSON error handler. "
-            + "See docs/FLAKY_TESTS.md, 'Known defects'.")
     @DisplayName("Parser errors are JSON and reveal no stack trace")
     void parserErrorsRevealNoInternals() {
         BankClient client = BankClient.signedInAs(BankClient.createTestCustomer(100_000, 0));
@@ -160,9 +155,6 @@ class InputAbuseTest extends ApiTest {
     }
 
     @Test
-    @Disabled("Known defect in Ledgerline: the memo is cut with String.slice(0, 80), which counts UTF-16 "
-            + "code units, so an emoji at position 80 is split and the stored memo ends in a lone surrogate "
-            + "(invalid Unicode). Enable when Ledgerline truncates by code point. See docs/FLAKY_TESTS.md, 'Known defects'.")
     @DisplayName("Truncating a memo never splits an emoji")
     void truncationKeepsUnicodeValid() {
         TestCustomer customer = BankClient.createTestCustomer(100_000, 0);
