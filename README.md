@@ -9,7 +9,7 @@
 
 API test automation in **Java 17** for **Ledgerline**, the fictional demo bank in my [Bank Automation Test Bench](https://github.com/abravebean/Bank-automation-test-bench) portfolio project. It covers the same banking risks as the TypeScript suite over there, written in the stack most bank QA teams use: **Maven, JUnit 5, REST Assured, Cucumber (BDD) and AssertJ**.
 
-Every push, pull request and nightly run in GitHub Actions starts a fresh Ledgerline server and runs the whole suite against it.
+GitHub Actions starts a fresh Ledgerline server for every run: pull requests get a fast smoke subset, and every push to `main` and a nightly run get the full regression suite.
 
 > Ledgerline is a demo bank I built for testing. Nothing here touches a real bank.
 
@@ -94,7 +94,7 @@ Reports land in `target/`: `cucumber-report.html` (open it in a browser), `cucum
 
 ## CI
 
-`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17. Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
+`.github/workflows/api-tests.yml` checks out this repo and Ledgerline, starts Ledgerline, and runs `mvn verify` on Temurin 17 (smoke and unit tests on pull requests, everything elsewhere). Failures show up as annotations on the run and the PR (file, line and assertion message), a results table goes in the job summary, and the reports are uploaded as artifacts. On `main` (pushes and nightly), the `pages` job publishes the [latest report](https://abravebean.github.io/ledgerline-api-tests/) to GitHub Pages, failed runs included.
 
 ### Which Ledgerline version is tested
 
@@ -107,18 +107,10 @@ To move the pin:
 ```bash
 .github/scripts/bump-ledgerline.sh            # latest Ledgerline main
 .github/scripts/bump-ledgerline.sh <tag|sha>  # a specific tag or commit
-git commit -am "Bump Ledgerline to <sha>" && git push   # then open a PR; its CI tests the new pin
+git switch -c bump-ledgerline && git commit -am "Bump Ledgerline to <sha>"   # push and open a PR: its CI tests the new pin
 ```
 
-## Talking about it in an interview
+## More
 
-**The 30-second version:** "My main portfolio project is a demo bank with a TypeScript and Playwright test suite. Bank QA teams mostly work in Java, so I wrote a second suite for the same API in Java with REST Assured, JUnit 5 and Cucumber. It covers boundary values, the daily limit, IDOR, lockout, idempotency and a 20-thread race condition test, plus JSON Schema contract tests. It runs on every push and nightly in GitHub Actions against a fresh copy of the bank."
-
-Questions you might get:
-
-- **Why REST Assured?** It's the standard Java library for API tests: given/when/then syntax, built-in JSON path and schema validation, and it plugs into JUnit. I wrapped it in a small `BankClient` so the tests read like the business rule, not like HTTP plumbing.
-- **Why both JUnit and Cucumber?** Cucumber scenarios are the readable acceptance criteria a product owner can review. The edge cases (big boundary tables, concurrency, cookie flags) are clearer and faster as plain JUnit tests. Use each where it's strongest.
-- **How do you keep tests independent?** Each test creates its own customer through a test-only API, so there's no shared data and no cleanup to forget. That's also what makes parallel runs safe.
-- **How do you test a race condition?** Twenty threads wait on a `CountDownLatch`, all fire a $100 transfer from a $1,000 account at the same moment, and the test asserts exactly 10 got 201, 10 got 422, and the balance ended at exactly $0.00.
-- **Why does the IDOR test expect 404 and not 403?** A 403 confirms the account exists. Returning 404 for someone else's account gives an attacker nothing to enumerate.
-- **Why integer cents?** `0.1 + 0.2` isn't `0.3` in floating point. Banks store minor units, so the tests compare cents as `long` and convert with `BigDecimal`.
+- [docs/FLAKY_TESTS.md](docs/FLAKY_TESTS.md): known defects in Ledgerline that have tests waiting for them
+- [docs/INTERVIEW.md](docs/INTERVIEW.md): notes on the design decisions, written as interview questions and answers
