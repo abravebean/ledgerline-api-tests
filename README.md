@@ -14,7 +14,7 @@ Test automation in **Java 17** for **Ledgerline**, the fictional demo bank in my
 
 GitHub Actions starts a fresh Ledgerline server for each suite on every run: pull requests get a fast smoke subset of both, and every push to `main` and a nightly run get everything.
 
-> Ledgerline is a demo bank I built for testing. Nothing here touches a real bank.
+> Ledgerline is a demo bank made for testing. AI wrote its code and these tests. Nothing here touches a real bank.
 
 ## What it tests
 
